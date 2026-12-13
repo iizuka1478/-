@@ -2,33 +2,24 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#2f6f4f" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f3a5f" />
   <meta name="robots" content="noindex" />
   <title>中学受験サポート</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- ヘッダー -->
   <header class="app-header">
-    <h1>🎓 中学受験サポート</h1>
-    <p class="home-label" id="homeLabel">基準駅: -</p>
+    <div class="app-title">中学受験サポート</div>
+    <div class="app-sub">大宮開成・城北埼玉・埼玉栄・浦和学院</div>
   </header>
 
-  <!-- メイン表示エリア -->
   <main id="view"></main>
 
-  <!-- 下部ナビ（スマホ向け） -->
   <nav class="tabbar">
-    <button class="tab active" data-tab="list">
-      <span class="ic">🏫</span><span>学校一覧</span>
-    </button>
-    <button class="tab" data-tab="calendar">
-      <span class="ic">📅</span><span>カレンダー</span>
-    </button>
-    <button class="tab" data-tab="settings">
-      <span class="ic">⚙️</span><span>設定</span>
-    </button>
+    <a class="tab active" data-tab="list" href="#/"><span class="ic">🏫</span><span>学校</span></a>
+    <a class="tab" data-tab="plan" href="#/plan"><span class="ic">📅</span><span>予定</span></a>
+    <a class="tab" data-tab="me" href="#/me"><span class="ic">📈</span><span>成績・設定</span></a>
   </nav>
 
   <script src="js/data.js"></script>

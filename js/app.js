@@ -1,505 +1,308 @@
 /* ============================================================
-   中学受験サポートアプリ - 画面ロジック
-   バックエンド不要。すべてブラウザ内で動きます。
+   中学受験サポート - 画面ロジック（ブラウザ内だけで動きます）
    ============================================================ */
 
-const STORAGE_KEY = "jh-exam-home";
-const SCHOOLS_KEY = "jh-exam-userschools";
+const HOME_KEY = "jh-exam-home-v2";
 const view = document.getElementById("view");
-const homeLabel = document.getElementById("homeLabel");
 
-/* ---------- 自分で追加した学校（この端末に保存）---------- */
-function loadUserSchools() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(SCHOOLS_KEY));
-    if (Array.isArray(arr)) return arr;
-  } catch (e) {}
-  return [];
+/* ---------- 共通ヘルパー ---------- */
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-function saveUserSchools(arr) {
-  localStorage.setItem(SCHOOLS_KEY, JSON.stringify(arr));
-}
-/* 標準データ(data.js) ＋ 自分で追加した学校 をまとめて返す */
-function getAllSchools() {
-  return [...SCHOOLS, ...loadUserSchools().map((s) => ({ ...s, _custom: true }))];
-}
-function findSchool(id) {
-  return getAllSchools().find((x) => x.id === id);
-}
-
-/* ---------- 自宅最寄り駅の読み込み/保存 ---------- */
-function loadHome() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && typeof saved.lat === "number") return saved;
-  } catch (e) {}
-  return { ...DEFAULT_HOME };
-}
-function saveHome(home) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(home));
-}
-let HOME = loadHome();
-
-function refreshHomeLabel() {
-  homeLabel.textContent = "基準駅: " + (HOME.stationName || "未設定");
-}
-
-/* ---------- 距離計算（直線距離・ハバーサイン） ---------- */
-function distanceKm(lat1, lng1, lat2, lng2) {
-  if ([lat1, lng1, lat2, lng2].some((v) => typeof v !== "number")) return null;
-  const R = 6371;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-function schoolDistance(s) {
-  return distanceKm(HOME.lat, HOME.lng, s.lat, s.lng);
-}
-function fmtKm(km) {
-  if (km == null) return "—";
-  return km < 10 ? km.toFixed(1) + "km" : Math.round(km) + "km";
-}
-
-/* ---------- 日付ヘルパー ---------- */
-const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
-function parseDate(str) {
-  const d = new Date(str + "T00:00:00");
-  return isNaN(d) ? null : d;
-}
-function fmtDate(str) {
+const WD = ["日", "月", "火", "水", "木", "金", "土"];
+function parseDate(str) { const d = new Date(str + "T00:00:00"); return isNaN(d) ? null : d; }
+function fmtDate(str, withYear = true) {
   const d = parseDate(str);
-  if (!d) return str || "";
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getDay()]}）`;
-}
-function nextExamDate(s) {
-  const dates = (s.exams || []).map((e) => e.date).filter(Boolean).sort();
-  return dates[0] || null;
+  if (!d) return esc(str);
+  return `${withYear ? d.getFullYear() + "年" : ""}${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
 }
 function todayStr() {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function fmtYen(n) { return n == null ? "—" : Number(n).toLocaleString("ja-JP") + "円"; }
+function daysUntil(dateStr) {
+  const t = parseDate(todayStr()), d = parseDate(dateStr);
+  return Math.round((d - t) / 86400000);
+}
+const TIER = {
+  "挑戦": { cls: "t-challenge", desc: "挑戦校" },
+  "相応": { cls: "t-match", desc: "実力相応校" },
+  "安全": { cls: "t-safe", desc: "安全校" }
+};
+
+/* ---------- 設定（ルート検索の出発駅） ---------- */
+function loadHome() {
+  try { const h = JSON.parse(localStorage.getItem(HOME_KEY)); if (h && h.stationName) return h; } catch (e) {}
+  return { ...DEFAULT_HOME };
+}
+let HOME = loadHome();
+function routeUrl(s) {
+  return "https://www.google.com/maps/dir/?api=1&travelmode=transit&origin=" +
+    encodeURIComponent(HOME.stationName) + "&destination=" + encodeURIComponent(s.access.address);
 }
 
-function esc(s) {
-  return String(s == null ? "" : s)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/* ---------- 予定（カレンダー連携） ---------- */
+function allEvents() {
+  const list = [];
+  SCHOOLS.forEach((s) => (s.events || []).forEach((e, i) =>
+    list.push({ ...e, school: s, uid: `${s.id}-${e.date}-${i}` })));
+  return list.sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")));
 }
+function upcomingEvents() { const t = todayStr(); return allEvents().filter((e) => e.date >= t); }
 
-/* 金額（円）を「1,124,000円」のように整形。0は「0円（無償）」、未登録は「—」 */
-function fmtYen(n) {
-  if (n == null || n === "") return "—";
-  const num = Number(n);
-  if (isNaN(num)) return esc(n);
-  if (num === 0) return "0円（無償）";
-  return num.toLocaleString("ja-JP") + "円";
+function addMinutes(hhmm, min) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const t = h * 60 + m + min;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 }
-
-/* ============================================================
-   学校一覧
-   ============================================================ */
-let currentSort = "deviation";
-
-function renderList() {
-  const schools = getAllSchools();
-  schools.sort((a, b) => {
-    switch (currentSort) {
-      case "deviation": return (b.deviation || 0) - (a.deviation || 0);
-      case "distance": {
-        const da = schoolDistance(a), db = schoolDistance(b);
-        return (da == null ? Infinity : da) - (db == null ? Infinity : db);
-      }
-      case "exam": return (nextExamDate(a) || "9999").localeCompare(nextExamDate(b) || "9999");
-      case "capacity": return (b.capacity || 0) - (a.capacity || 0);
-      default: return 0;
-    }
+function endOf(e) { return e.end || addMinutes(e.start, 60); }
+function evTitle(e) { return `【${e.school.short}】${e.title}`; }
+function evDetails(e) {
+  const lines = [];
+  if (e.note) lines.push(e.note);
+  if (!e.end) lines.push("※終了時刻は学校の案内に書かれていません（仮に1時間で登録）。");
+  lines.push("必ず学校の公式サイトで最新情報を確認してください: " + e.school.eventUrl);
+  return lines.join("\n");
+}
+/* Googleカレンダーの「予定を追加」画面を開くリンク */
+function gcalUrl(e) {
+  const d = e.date.replace(/-/g, "");
+  const st = e.start.replace(":", "") + "00", en = endOf(e).replace(":", "") + "00";
+  const p = new URLSearchParams({
+    action: "TEMPLATE", text: evTitle(e), dates: `${d}T${st}/${d}T${en}`, ctz: "Asia/Tokyo",
+    details: evDetails(e), location: e.place || ""
   });
-
-  let html = `
-    <div class="controls">
-      <select id="sortSel">
-        <option value="deviation">偏差値が高い順</option>
-        <option value="distance">距離が近い順</option>
-        <option value="exam">受験日が早い順</option>
-        <option value="capacity">募集人数が多い順</option>
-      </select>
-      <button class="btn btn-outline add-btn" id="addBtn">＋ 学校を追加</button>
-    </div>
-    <p class="section-title">登録校 ${schools.length} 校</p>
-  `;
-
-  if (!schools.length) {
-    html += `<div class="empty">学校が登録されていません。<br>js/data.js に追加してください。</div>`;
-  }
-
-  for (const s of schools) {
-    const km = fmtKm(schoolDistance(s));
-    html += `
-      <div class="card" data-id="${esc(s.id)}">
-        <div class="card-head">
-          <div>
-            <p class="card-name">${esc(s.name)}</p>
-            <span class="badge ${esc(s.type)}">${esc(s.type)}</span>
-            ${s._custom ? `<span class="badge custom">追加</span>` : ""}
-          </div>
-          <div class="dev">
-            <div class="num">${s.deviation ?? "—"}</div>
-            <div class="lbl">偏差値</div>
-          </div>
-        </div>
-        <div class="meta-grid">
-          <div><span class="k">距離</span><span class="v">${km}</span></div>
-          <div><span class="k">募集</span><span class="v">${s.capacity ?? "—"}名</span></div>
-          <div><span class="k">初回</span><span class="v">${nextExamDate(s) ? fmtDate(nextExamDate(s)) : "—"}</span></div>
-          <div><span class="k">最寄</span><span class="v">${esc(s.station || "—")}</span></div>
-        </div>
-        <div class="tag-row">
-          ${(s.subjects || []).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}
-        </div>
-      </div>`;
-  }
-
-  view.innerHTML = html;
-  document.getElementById("sortSel").value = currentSort;
-  document.getElementById("sortSel").onchange = (e) => {
-    currentSort = e.target.value;
-    renderList();
-  };
-  document.getElementById("addBtn").onclick = () => renderAddForm();
-  view.querySelectorAll(".card").forEach((c) => {
-    c.onclick = () => renderDetail(c.dataset.id);
+  return "https://calendar.google.com/calendar/render?" + p.toString();
+}
+/* .ics（iPhone・Googleカレンダー共通の予定ファイル） */
+function icsEscape(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
+function toUtcStamp(dateStr, hhmm) {
+  const [y, mo, d] = dateStr.split("-").map(Number); const [h, mi] = hhmm.split(":").map(Number);
+  const t = new Date(Date.UTC(y, mo - 1, d, h - 9, mi)); // 日本時間 → UTC
+  return t.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+function buildIcs(events) {
+  const now = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//jh-exam-support//JA", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+  events.forEach((e) => {
+    out.push("BEGIN:VEVENT", `UID:${e.uid}@jh-exam-support`, `DTSTAMP:${now}`,
+      `DTSTART:${toUtcStamp(e.date, e.start)}`, `DTEND:${toUtcStamp(e.date, endOf(e))}`,
+      `SUMMARY:${icsEscape(evTitle(e))}`, `DESCRIPTION:${icsEscape(evDetails(e))}`,
+      `LOCATION:${icsEscape(e.place)}`, "END:VEVENT");
   });
+  out.push("END:VCALENDAR");
+  return out.join("\r\n");
+}
+function downloadIcs(events, filename) {
+  const blob = new Blob([buildIcs(events)], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function eventCard(e, showSchool = true) {
+  const left = daysUntil(e.date);
+  const when = `${fmtDate(e.date)} ${esc(e.start)}${e.end ? "〜" + esc(e.end) : "〜"}`;
+  const soon = left === 0 ? "今日" : left > 0 ? `あと${left}日` : "終了";
+  return `
+    <div class="ev">
+      <div class="ev-date"><span class="ev-m">${parseDate(e.date).getMonth() + 1}月</span><span class="ev-d">${parseDate(e.date).getDate()}</span><span class="ev-w">${WD[parseDate(e.date).getDay()]}</span></div>
+      <div class="ev-body">
+        <div class="ev-top">${showSchool ? `<span class="chip ${TIER[e.school.tier].cls}">${esc(e.school.short)}</span>` : ""}<span class="chip kind">${esc(e.kind)}</span><span class="soon">${soon}</span></div>
+        <div class="ev-title">${esc(e.title)}</div>
+        <div class="ev-when">${when}</div>
+        ${e.note ? `<div class="ev-note">${esc(e.note)}</div>` : ""}
+        <div class="ev-actions">
+          <a class="btn sm" href="${esc(gcalUrl(e))}" target="_blank" rel="noopener">Googleカレンダーに追加</a>
+          <button class="btn sm ghost" data-ics="${esc(e.uid)}">iPhone等（.ics）</button>
+        </div>
+      </div>
+    </div>`;
+}
+function bindIcsButtons() {
+  view.querySelectorAll("[data-ics]").forEach((b) => b.addEventListener("click", () => {
+    const e = allEvents().find((x) => x.uid === b.dataset.ics);
+    if (e) downloadIcs([e], `${e.uid}.ics`);
+  }));
 }
 
-/* ============================================================
-   学校詳細
-   ============================================================ */
-function renderDetail(id) {
-  const s = findSchool(id);
-  if (!s) return renderList();
-  const km = fmtKm(schoolDistance(s));
-  const mapsUrl =
-    s.lat && s.lng
-      ? `https://www.google.com/maps/dir/?api=1&origin=${HOME.lat},${HOME.lng}&destination=${s.lat},${s.lng}`
-      : null;
-
-  const examRows = (s.exams || [])
-    .map(
-      (e) => `<div class="exam-row">
-        <span class="d">${esc(e.name || "")}　${fmtDate(e.date)}</span>
-        <span>${e.capacity ? esc(e.capacity) + "名" : ""}</span>
-      </div>`
-    )
-    .join("") || `<div class="hint">受験日は未登録です</div>`;
-
-  const evRows = (s.events || [])
-    .slice()
-    .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
-    .map(
-      (e) => `<div class="exam-row">
-        <span class="d">${fmtDate(e.date)}</span>
-        <span><span class="ev-type ${esc(e.type || "その他")}">${esc(e.type || "その他")}</span> ${esc(e.title)}</span>
-      </div>`
-    )
-    .join("") || `<div class="hint">イベントは未登録です</div>`;
-
-  view.innerHTML = `
-    <button class="detail-back" id="back">← 一覧へ戻る</button>
-    <div class="detail">
+/* ---------- 学校一覧 ---------- */
+function levelPanel() {
+  const j = STUDENT.latestJudge;
+  return `
+    <section class="panel level">
+      <div class="level-head">いまの位置（${esc(j.month)}・${esc(j.name)}）</div>
+      <div class="level-nums">
+        <div><span class="big">${j.four}</span><span class="lbl">4科偏差値</span></div>
+        <div><span class="big">${j.two}</span><span class="lbl">2科偏差値</span></div>
+        <div><span class="big">${STUDENT.examYear}<small>年1月</small></span><span class="lbl">受験</span></div>
+      </div>
+      <p class="muted">${esc(STUDENT.scaleNote)}</p>
+    </section>`;
+}
+function gapBar(line, me) {
+  // 20%〜80%ラインの帯と、自分の位置を表示
+  const lo = Math.min(line.p20, me) - 3, hi = Math.max(line.p80, me) + 3;
+  const pos = (v) => ((v - lo) / (hi - lo)) * 100;
+  return `
+    <div class="gap">
+      <div class="gap-track">
+        <div class="gap-band b20" style="left:${pos(line.p20)}%;width:${pos(line.p50) - pos(line.p20)}%"></div>
+        <div class="gap-band b50" style="left:${pos(line.p50)}%;width:${pos(line.p80) - pos(line.p50)}%"></div>
+        <div class="gap-me" style="left:${pos(me)}%"><span>${me}</span></div>
+      </div>
+      <div class="gap-legend"><span>20% ${line.p20}</span><span>50% ${line.p50}</span><span>80% ${line.p80}</span></div>
+    </div>`;
+}
+function schoolCard(s) {
+  const next = (s.events || []).filter((e) => e.date >= todayStr())[0];
+  const line = s.judge.lines[0];
+  return `
+    <a class="card" href="#/s/${esc(s.id)}">
+      <div class="card-head">
+        <span class="chip ${TIER[s.tier].cls}">${TIER[s.tier].desc}</span>
+        <span class="chip plain">${esc(s.type)}</span>
+      </div>
       <h2>${esc(s.name)}</h2>
-      <p class="sub"><span class="badge ${esc(s.type)}">${esc(s.type)}</span>　${esc(s.station || "")}</p>
-
-      <div class="info-block">
-        <h3>基本情報</h3>
-        <div class="kv"><span class="k">偏差値</span><span class="v">${s.deviation ?? "—"} <small style="color:var(--muted);font-weight:400">（chu-shigaku.com）</small></span></div>
-        <div class="kv"><span class="k">難易度</span><span class="v">${esc(s.level || "—")}</span></div>
-        <div class="kv"><span class="k">募集人数</span><span class="v">${s.capacity ?? "—"} 名</span></div>
-        <div class="kv"><span class="k">受験科目</span><span class="v">${(s.subjects || []).join("・") || "—"}</span></div>
-        <div class="kv"><span class="k">自宅から</span><span class="v">${km}（直線距離）</span></div>
-        <div class="kv"><span class="k">住所</span><span class="v">${esc(s.address || "—")}</span></div>
+      ${line
+        ? `<div class="judge-mini">${esc(line.round)}（${esc(line.subjects)}）: 50%ライン <b>${line.p50}</b>／今の合格可能性 <b>${esc(line.chance)}</b></div>${gapBar(line, STUDENT.latestJudge.two)}`
+        : `<div class="judge-mini">${esc(s.judge.eikohList || s.judge.other)}</div>`}
+      <div class="card-foot">
+        ${next ? `<span>次の予定: ${fmtDate(next.date, false)} ${esc(next.title)}</span>` : `<span class="muted">次の予定: 2027年分は未発表</span>`}
+        <span class="arrow">›</span>
       </div>
-
-      <div class="info-block">
-        <h3>学費・倍率</h3>
-        <div class="kv"><span class="k">入学金</span><span class="v">${fmtYen(s.entranceFee)}</span></div>
-        <div class="kv"><span class="k">初年度総額</span><span class="v">${fmtYen(s.firstYearTotal)}${s.feeNote ? ` <small style="color:var(--muted);font-weight:400">（${esc(s.feeNote)}）</small>` : ""}</span></div>
-        <div class="kv"><span class="k">2026年度倍率</span><span class="v">${esc(s.ratio || "—")}</span></div>
-      </div>
-
-      <div class="info-block">
-        <h3>受験日程</h3>
-        ${examRows}
-      </div>
-
-      <div class="info-block">
-        <h3>特徴・特色</h3>
-        <div class="feature-text">${esc(s.features || "—")}</div>
-      </div>
-
-      <div class="info-block">
-        <h3>イベント</h3>
-        ${evRows}
-      </div>
-
-      <div class="btn-row">
-        ${s.url ? `<a class="btn btn-outline" href="${esc(s.url)}" target="_blank" rel="noopener">公式サイト</a>` : ""}
-        ${mapsUrl ? `<a class="btn btn-primary" href="${mapsUrl}" target="_blank" rel="noopener">ルート検索</a>` : ""}
-      </div>
-      ${s._custom ? `<button class="btn-delete" id="delBtn">この学校を削除</button>` : ""}
-    </div>
-  `;
-  document.getElementById("back").onclick = () => switchTab("list");
-  if (s._custom) {
-    document.getElementById("delBtn").onclick = () => {
-      if (confirm(`「${s.name}」を削除しますか？`)) {
-        saveUserSchools(loadUserSchools().filter((x) => x.id !== id));
-        switchTab("list");
-      }
-    };
-  }
+    </a>`;
+}
+function renderList() {
+  const order = { "挑戦": 0, "相応": 1, "安全": 2 };
+  const schools = [...SCHOOLS].sort((a, b) => order[a.tier] - order[b.tier]);
+  view.innerHTML = levelPanel() + `<div class="cards">${schools.map(schoolCard).join("")}</div>`;
 }
 
-/* ============================================================
-   カレンダー（全校のイベントを日付順に）
-   ============================================================ */
-function renderCalendar() {
-  const today = todayStr();
-  const all = [];
-  for (const s of getAllSchools()) {
-    for (const e of s.events || []) {
-      if (e.date) all.push({ ...e, school: s.name });
-    }
-    for (const ex of s.exams || []) {
-      if (ex.date) all.push({ date: ex.date, title: `${ex.name || ""}入試`, type: "受験", school: s.name });
-    }
-  }
-  all.sort((a, b) => a.date.localeCompare(b.date));
-
-  let html = `<p class="section-title">これからの予定</p>`;
-  if (!all.length) {
-    view.innerHTML = html + `<div class="empty">イベントが登録されていません。</div>`;
-    return;
-  }
-
-  let lastMonth = "";
-  for (const e of all) {
-    const d = parseDate(e.date);
-    const monthKey = d ? `${d.getFullYear()}年${d.getMonth() + 1}月` : "";
-    if (monthKey !== lastMonth) {
-      html += `<div class="month-head">${monthKey}</div>`;
-      lastMonth = monthKey;
-    }
-    const past = e.date < today ? " past" : "";
-    html += `
-      <div class="ev${past}">
-        <div class="ev-date">
-          <div class="dd">${d ? d.getDate() : "?"}</div>
-          <div class="wd">${d ? WEEKDAYS[d.getDay()] : ""}</div>
-        </div>
-        <div class="ev-body">
-          <div class="t">${esc(e.title)}</div>
-          <div class="s">${esc(e.school)}</div>
-        </div>
-        <span class="ev-type ${esc(e.type || "その他")}">${esc(e.type || "その他")}</span>
-      </div>`;
-  }
-  view.innerHTML = html;
-}
-
-/* ============================================================
-   学校を追加（この端末に保存）
-   ============================================================ */
-function renderAddForm() {
+/* ---------- 学校の詳細 ---------- */
+function renderDetail(id) {
+  const s = SCHOOLS.find((x) => x.id === id);
+  if (!s) { location.hash = "#/"; return; }
+  const up = (s.events || []).map((e, i) => ({ ...e, school: s, uid: `${s.id}-${e.date}-${i}` })).filter((e) => e.date >= todayStr());
   view.innerHTML = `
-    <button class="detail-back" id="back">← 一覧へ戻る</button>
-    <p class="section-title">学校を追加</p>
-    <div class="info-block">
-      <div class="field">
-        <label>学校名 <span class="req">必須</span></label>
-        <input id="f_name" type="text" placeholder="例: 〇〇中学校" />
+    <a class="back" href="#/">‹ 学校一覧</a>
+    <section class="hero">
+      <div class="card-head"><span class="chip ${TIER[s.tier].cls}">${TIER[s.tier].desc}</span><span class="chip plain">${esc(s.type)}</span></div>
+      <h1>${esc(s.name)}</h1>
+      <p class="muted">${esc(s.capacity)}</p>
+      <div class="hero-links">
+        <a class="btn sm" href="${esc(s.url)}" target="_blank" rel="noopener">公式サイト</a>
+        <a class="btn sm ghost" href="${esc(routeUrl(s))}" target="_blank" rel="noopener">${esc(HOME.stationName)}からの行き方</a>
       </div>
-      <div class="field">
-        <label>種別</label>
-        <select id="f_type">
-          <option value="共学">共学</option>
-          <option value="男子校">男子校</option>
-          <option value="女子校">女子校</option>
-        </select>
-      </div>
-      <div class="field">
-        <label>偏差値</label>
-        <input id="f_dev" type="number" step="1" placeholder="例: 55" />
-      </div>
-      <div class="field">
-        <label>募集人数</label>
-        <input id="f_cap" type="number" step="1" placeholder="例: 120" />
-      </div>
-      <div class="field">
-        <label>入学金（円）</label>
-        <input id="f_fee" type="number" step="1000" placeholder="例: 250000" />
-      </div>
-      <div class="field">
-        <label>初年度総額（円・入学金を含む）</label>
-        <input id="f_total" type="number" step="1000" placeholder="例: 1124000" />
-      </div>
-      <div class="field">
-        <label>2026年度倍率</label>
-        <input id="f_ratio" type="text" placeholder="例: 1.5〜4.3倍" />
-      </div>
-      <div class="field">
-        <label>受験科目（カンマ区切り）</label>
-        <input id="f_sub" type="text" placeholder="例: 国語,算数,理科,社会" />
-      </div>
-      <div class="field">
-        <label>受験日（複数は改行。例: 第1回 2028-01-10）</label>
-        <textarea id="f_exam" rows="3" placeholder="第1回 2028-01-10&#10;第2回 2028-01-12"></textarea>
-      </div>
-      <div class="field">
-        <label>特徴・特色</label>
-        <textarea id="f_feat" rows="3" placeholder="校風や教育方針など"></textarea>
-      </div>
-      <div class="field">
-        <label>住所</label>
-        <input id="f_addr" type="text" placeholder="例: 埼玉県さいたま市…" />
-      </div>
-      <div class="field">
-        <label>最寄り駅</label>
-        <input id="f_sta" type="text" placeholder="例: 〇〇駅 徒歩5分" />
-      </div>
-      <div class="field">
-        <label>緯度・経度（距離計算に使用）</label>
-        <div style="display:flex;gap:8px;">
-          <input id="f_lat" type="number" step="0.0001" placeholder="緯度 例: 35.89" />
-          <input id="f_lng" type="number" step="0.0001" placeholder="経度 例: 139.62" />
-        </div>
-        <p class="hint">Googleマップで学校を長押し（右クリック）すると緯度・経度が出ます。空欄でも登録できますが距離は表示されません。</p>
-      </div>
-      <div class="field">
-        <label>公式サイトURL</label>
-        <input id="f_url" type="url" placeholder="https://…" />
-      </div>
-      <button class="btn btn-primary" id="saveSchool">追加する</button>
-      <div class="save-ok" id="addErr"></div>
-    </div>
-    <p class="hint">※ 追加した学校はこの端末のブラウザに保存されます（他の端末には反映されません）。<br>ご夫婦どちらの端末でも見たい学校は、私（開発側）に伝えていただければ標準データに追加できます。</p>
-  `;
-  document.getElementById("back").onclick = () => switchTab("list");
-  document.getElementById("saveSchool").onclick = saveNewSchool;
+    </section>
+
+    <section class="panel">
+      <h3>栄光の判定（息子さん 2科${STUDENT.latestJudge.two}・4科${STUDENT.latestJudge.four}）</h3>
+      <p class="muted">${esc(s.judge.source)}</p>
+      ${s.judge.lines.map((l) => `
+        <div class="judge-row">
+          <div><b>${esc(l.round)}</b>（${esc(l.subjects)}） 合格可能性 <b>${esc(l.chance)}</b></div>
+          ${gapBar(l, STUDENT.latestJudge.two)}
+        </div>`).join("")}
+      ${s.judge.eikohList ? `<p>${esc(s.judge.eikohList)}</p>` : ""}
+      ${s.judge.other ? `<p class="muted">参考: ${esc(s.judge.other)}</p>` : ""}
+    </section>
+
+    <section class="panel">
+      <h3>これからの予定</h3>
+      ${up.length ? up.map((e) => eventCard(e, false)).join("") : `<p class="muted">2027年の予定はまだ発表されていません。</p>`}
+      <h4>去年（2026年）の行事・今年の目安</h4>
+      <ul class="plain-list">${s.lastYear.map((l) => `<li><b>${esc(l.when)}</b> ${esc(l.what)}</li>`).join("")}</ul>
+      <a class="link" href="${esc(s.eventUrl)}" target="_blank" rel="noopener">学校のイベントページを見る ›</a>
+    </section>
+
+    <section class="panel">
+      <h3>入試日程</h3>
+      <div class="notice">息子さんが受ける2029年1月入試の日程は未発表です。下は2027年1月入試の日程（参考）です。</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>回</th><th>日にち</th><th>時間</th><th>科目</th><th>募集</th><th>発表</th></tr></thead>
+        <tbody>${s.exams2027.map((x) => `<tr><td>${esc(x.name)}</td><td>${fmtDate(x.date, false)}</td><td>${esc(x.time)}</td><td>${esc(x.subjects)}</td><td>${esc(x.capacity)}</td><td>${esc(x.result)}</td></tr>`).join("")}</tbody>
+      </table></div>
+      <p class="muted">${esc(s.examNote)}</p>
+    </section>
+
+    <section class="panel">
+      <h3>アクセス</h3>
+      <p>${esc(s.access.address)}</p>
+      <ul class="plain-list">${s.access.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+    </section>
+
+    <section class="panel">
+      <h3>費用と特色</h3>
+      <div class="fees"><div><span class="lbl">入学時</span><b>${fmtYen(s.fees.entrance)}</b></div><div><span class="lbl">初年度の目安</span><b>${fmtYen(s.fees.firstYear)}</b></div></div>
+      <p class="muted">${esc(s.fees.note)}</p>
+      <ul class="plain-list">${s.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    </section>`;
+  bindIcsButtons();
+  window.scrollTo(0, 0);
 }
 
-function parseExamLines(text) {
-  // 「第1回 2028-01-10」のような行を {name,date} に変換
-  return (text || "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const m = line.match(/(\d{4}-\d{2}-\d{2})/);
-      const date = m ? m[1] : null;
-      const name = m ? line.replace(m[1], "").trim() : line;
-      return { name: name || "入試", date, capacity: null };
-    });
-}
-
-function saveNewSchool() {
-  const name = document.getElementById("f_name").value.trim();
-  if (!name) {
-    document.getElementById("addErr").textContent = "⚠ 学校名は必須です";
-    return;
-  }
-  const lat = parseFloat(document.getElementById("f_lat").value);
-  const lng = parseFloat(document.getElementById("f_lng").value);
-  const dev = parseInt(document.getElementById("f_dev").value, 10);
-  const cap = parseInt(document.getElementById("f_cap").value, 10);
-  const fee = parseInt(document.getElementById("f_fee").value, 10);
-  const total = parseInt(document.getElementById("f_total").value, 10);
-  const school = {
-    id: "u" + Date.now(),
-    name,
-    type: document.getElementById("f_type").value,
-    deviation: isNaN(dev) ? null : dev,
-    level: "",
-    capacity: isNaN(cap) ? null : cap,
-    entranceFee: isNaN(fee) ? null : fee,
-    firstYearTotal: isNaN(total) ? null : total,
-    ratio: document.getElementById("f_ratio").value.trim(),
-    subjects: document.getElementById("f_sub").value
-      .split(/[,，、]/).map((x) => x.trim()).filter(Boolean),
-    exams: parseExamLines(document.getElementById("f_exam").value),
-    features: document.getElementById("f_feat").value.trim(),
-    address: document.getElementById("f_addr").value.trim(),
-    station: document.getElementById("f_sta").value.trim(),
-    lat: isNaN(lat) ? null : lat,
-    lng: isNaN(lng) ? null : lng,
-    url: document.getElementById("f_url").value.trim(),
-    events: []
-  };
-  const arr = loadUserSchools();
-  arr.push(school);
-  saveUserSchools(arr);
-  switchTab("list");
-}
-
-/* ============================================================
-   設定（自宅最寄り駅）
-   ============================================================ */
-function renderSettings() {
+/* ---------- 予定（カレンダー） ---------- */
+function renderPlan() {
+  const up = upcomingEvents();
   view.innerHTML = `
-    <p class="section-title">自宅の最寄り駅（距離計算の基準）</p>
-    <div class="info-block">
-      <div class="field">
-        <label>駅名（表示用）</label>
-        <input id="stName" type="text" value="${esc(HOME.stationName || "")}" placeholder="例: 中野駅" />
-      </div>
-      <div class="field">
-        <label>緯度（lat）</label>
-        <input id="stLat" type="number" step="0.0001" value="${HOME.lat ?? ""}" placeholder="例: 35.7075" />
-      </div>
-      <div class="field">
-        <label>経度（lng）</label>
-        <input id="stLng" type="number" step="0.0001" value="${HOME.lng ?? ""}" placeholder="例: 139.6657" />
-        <p class="hint">Googleマップで駅を長押し（右クリック）すると緯度・経度が表示されます。</p>
-      </div>
-      <button class="btn btn-primary" id="saveBtn">保存する</button>
-      <div class="save-ok" id="saveOk"></div>
-    </div>
-    <p class="hint">※ 設定はこの端末のブラウザに保存されます。</p>
-  `;
-  document.getElementById("saveBtn").onclick = () => {
-    const lat = parseFloat(document.getElementById("stLat").value);
-    const lng = parseFloat(document.getElementById("stLng").value);
-    HOME = {
-      stationName: document.getElementById("stName").value.trim() || "自宅",
-      lat: isNaN(lat) ? HOME.lat : lat,
-      lng: isNaN(lng) ? HOME.lng : lng
-    };
-    saveHome(HOME);
-    refreshHomeLabel();
-    document.getElementById("saveOk").textContent = "✓ 保存しました";
-  };
+    <section class="panel">
+      <h3>これからの予定（発表済み）</h3>
+      <p class="muted">ボタンを押すと、自分のカレンダーに1件ずつ追加できます。まとめて入れるときは下の「全部まとめて」を使ってください。</p>
+      ${up.length ? `<button class="btn wide" id="icsAll">全部まとめて（.ics・${up.length}件）</button>` : ""}
+    </section>
+    ${up.length ? up.map((e) => eventCard(e)).join("") : `<p class="muted pad">発表済みの予定はありません。</p>`}
+    <section class="panel">
+      <h3>まだ発表されていない予定</h3>
+      <p class="muted">文化祭や夏の説明会は、2027年の日程がまだ出ていません。去年の時期を目安にしてください。</p>
+      ${SCHOOLS.map((s) => `<h4>${esc(s.short)}</h4><ul class="plain-list">${s.lastYear.map((l) => `<li><b>${esc(l.when)}</b> ${esc(l.what)}</li>`).join("")}</ul>`).join("")}
+    </section>`;
+  const b = document.getElementById("icsAll");
+  if (b) b.addEventListener("click", () => downloadIcs(up, "jhs-events.ics"));
+  bindIcsButtons();
 }
 
-/* ============================================================
-   タブ切り替え
-   ============================================================ */
-function switchTab(tab) {
-  document.querySelectorAll(".tab").forEach((t) =>
-    t.classList.toggle("active", t.dataset.tab === tab)
-  );
-  if (tab === "list") renderList();
-  else if (tab === "calendar") renderCalendar();
-  else if (tab === "settings") renderSettings();
+/* ---------- 成績と設定 ---------- */
+function renderMe() {
+  view.innerHTML = `
+    ${levelPanel()}
+    <section class="panel">
+      <h3>アタックテストの推移</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>回</th><th>国</th><th>算</th><th>社</th><th>理</th><th>2科</th><th>4科</th></tr></thead>
+        <tbody>${STUDENT.history.map((h) => `<tr><td>${esc(h.name)}<br><small>${esc(h.month)}</small></td>${["kokugo", "sansu", "shakai", "rika", "two", "four"].map((k) => `<td>${h[k] == null ? "—" : h[k]}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table></div>
+      ${STUDENT.history.filter((h) => h.note).map((h) => `<p class="muted">${esc(h.name)}: ${esc(h.note)}</p>`).join("")}
+    </section>
+    <section class="panel">
+      <h3>設定</h3>
+      <label class="field">行き方を調べるときの出発駅
+        <input id="homeName" value="${esc(HOME.stationName)}" />
+      </label>
+      <button class="btn" id="saveHome">保存</button>
+      <p class="muted">この設定はこの端末だけに保存されます。</p>
+    </section>`;
+  document.getElementById("saveHome").addEventListener("click", () => {
+    const v = document.getElementById("homeName").value.trim();
+    if (!v) return;
+    HOME = { stationName: v };
+    localStorage.setItem(HOME_KEY, JSON.stringify(HOME));
+    alert("保存しました");
+  });
 }
 
-document.querySelectorAll(".tab").forEach((t) => {
-  t.onclick = () => switchTab(t.dataset.tab);
-});
-
-/* ---------- 初期表示 ---------- */
-refreshHomeLabel();
-renderList();
+/* ---------- 画面の切り替え ---------- */
+function route() {
+  const h = location.hash || "#/";
+  let tab = "list";
+  if (h.startsWith("#/s/")) renderDetail(decodeURIComponent(h.slice(4)));
+  else if (h === "#/plan") { tab = "plan"; renderPlan(); }
+  else if (h === "#/me") { tab = "me"; renderMe(); }
+  else renderList();
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
+}
+window.addEventListener("hashchange", route);
+route();

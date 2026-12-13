@@ -1,261 +1,139 @@
 :root {
-  --green: #2f6f4f;
-  --green-dark: #245a40;
-  --green-light: #e7f2ec;
-  --bg: #f4f6f5;
+  --bg: #f4f6f9;
   --card: #ffffff;
-  --text: #1f2a24;
-  --muted: #6b7a72;
-  --line: #e2e8e4;
-  --accent: #d9772b;
-  --danger: #c0392b;
-  --radius: 14px;
-  --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --ink: #1c2430;
+  --muted: #6b7585;
+  --line: #e3e7ee;
+  --navy: #1f3a5f;
+  --accent: #2f6fdb;
+  --challenge: #d9480f;
+  --challenge-bg: #fff0e6;
+  --match: #1c7ed6;
+  --match-bg: #e7f1fd;
+  --safe: #2b8a3e;
+  --safe-bg: #e6f6ea;
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 4px 14px rgba(16, 24, 40, .06);
 }
-
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
+* { box-sizing: border-box; }
+html, body { margin: 0; }
 body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans",
-    "Noto Sans JP", "Yu Gothic", sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  padding-bottom: 76px; /* tabbar 分 */
-  line-height: 1.55;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  background: var(--bg); color: var(--ink); line-height: 1.6; font-size: 15px;
+  -webkit-font-smoothing: antialiased;
 }
+a { color: inherit; text-decoration: none; }
 
-/* ---------- ヘッダー ---------- */
 .app-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: var(--green);
-  color: #fff;
-  padding: 12px 16px 10px;
-  box-shadow: var(--shadow);
+  position: sticky; top: 0; z-index: 10;
+  background: var(--navy); color: #fff;
+  padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
 }
-.app-header h1 { margin: 0; font-size: 18px; font-weight: 700; }
-.home-label { margin: 2px 0 0; font-size: 12px; opacity: 0.85; }
+.app-title { font-size: 18px; font-weight: 700; letter-spacing: .02em; }
+.app-sub { font-size: 12px; opacity: .75; }
 
-/* ---------- メイン ---------- */
-main { padding: 14px 14px 24px; max-width: 760px; margin: 0 auto; }
+main { max-width: 720px; margin: 0 auto; padding: 14px 14px calc(96px + env(safe-area-inset-bottom)); }
 
-.section-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--muted);
-  margin: 4px 2px 10px;
+.panel, .card, .hero, .ev {
+  background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
 }
+.panel { padding: 16px 18px; margin-bottom: 14px; }
+.panel h3 { margin: 0 0 8px; font-size: 16px; }
+.panel h4 { margin: 16px 0 6px; font-size: 14px; color: var(--muted); }
+.muted { color: var(--muted); font-size: 13px; }
+.pad { padding: 0 6px; }
 
-/* ---------- ソート/フィルタ ---------- */
-.controls {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-.controls select,
-.controls input {
-  flex: 1 1 auto;
-  min-width: 120px;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  font-size: 14px;
-  color: var(--text);
-}
+/* いまの位置 */
+.level { background: linear-gradient(135deg, #1f3a5f, #2f5d8f); color: #fff; }
+.level .muted { color: rgba(255,255,255,.75); }
+.level-head { font-size: 13px; opacity: .85; margin-bottom: 6px; }
+.level-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.level-nums div { display: flex; flex-direction: column; }
+.level-nums .big { font-size: 30px; font-weight: 800; line-height: 1.1; }
+.level-nums .big small { font-size: 13px; font-weight: 600; }
+.level-nums .lbl { font-size: 12px; opacity: .8; }
 
-/* ---------- 学校カード ---------- */
-.card {
-  background: var(--card);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 14px;
-  margin-bottom: 12px;
-  border: 1px solid var(--line);
-}
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-}
-.card-name { font-size: 17px; font-weight: 700; margin: 0; }
-.badge {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-.badge.男子校 { background: #e3edf7; color: #2c6cb0; }
-.badge.女子校 { background: #f8e7ef; color: #b0407a; }
-.badge.共学   { background: #e8f1e6; color: #4a8a3f; }
+/* 学校カード */
+.cards { display: grid; gap: 12px; }
+@media (min-width: 640px) { .cards { grid-template-columns: 1fr 1fr; } }
+.card { display: block; padding: 16px 18px; transition: transform .1s; }
+.card:active { transform: scale(.99); }
+.card h2 { font-size: 18px; margin: 6px 0 8px; }
+.card-head { display: flex; gap: 6px; flex-wrap: wrap; }
+.card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.arrow { font-size: 22px; color: var(--muted); }
+.judge-mini { font-size: 13px; }
 
-.dev {
-  text-align: center;
-  min-width: 56px;
-}
-.dev .num { font-size: 22px; font-weight: 800; color: var(--green); line-height: 1; }
-.dev .lbl { font-size: 10px; color: var(--muted); }
+.chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+.chip.plain { background: #eef1f5; color: var(--muted); font-weight: 600; }
+.chip.kind { background: #eef1f5; color: var(--ink); font-weight: 600; }
+.t-challenge { background: var(--challenge-bg); color: var(--challenge); }
+.t-match { background: var(--match-bg); color: var(--match); }
+.t-safe { background: var(--safe-bg); color: var(--safe); }
 
-.meta-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 12px;
-  margin-top: 10px;
-  font-size: 13px;
-}
-.meta-grid .k { color: var(--muted); margin-right: 4px; }
-.meta-grid .v { font-weight: 600; }
+/* 合格ラインのバー */
+.gap { margin: 10px 0 2px; }
+.gap-track { position: relative; height: 10px; background: #eef1f5; border-radius: 999px; }
+.gap-band { position: absolute; top: 0; height: 100%; }
+.gap-band.b20 { background: #ffd8a8; border-radius: 999px 0 0 999px; }
+.gap-band.b50 { background: #8ce99a; border-radius: 0 999px 999px 0; }
+.gap-me { position: absolute; top: -6px; width: 2px; height: 22px; background: var(--ink); }
+.gap-me span { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 800; background: var(--ink); color: #fff; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
+.gap-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.judge-row { padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
+.judge-row:last-of-type { border-bottom: 0; }
 
-.tag-row { margin-top: 8px; }
-.tag {
-  display: inline-block;
-  font-size: 11px;
-  background: var(--green-light);
-  color: var(--green-dark);
-  padding: 2px 8px;
-  border-radius: 6px;
-  margin: 0 4px 4px 0;
-}
+/* 詳細 */
+.back { display: inline-block; color: var(--accent); font-weight: 600; margin: 2px 4px 10px; }
+.hero { padding: 18px; margin-bottom: 14px; }
+.hero h1 { font-size: 22px; margin: 8px 0 2px; }
+.hero-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.notice { background: #fff8db; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
+.plain-list { margin: 0; padding-left: 18px; }
+.plain-list li { margin: 4px 0; font-size: 14px; }
+.link { display: inline-block; margin-top: 10px; color: var(--accent); font-weight: 600; font-size: 14px; }
+.fees { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.fees div { background: #f6f8fb; border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; }
+.fees .lbl { font-size: 12px; color: var(--muted); }
+.fees b { font-size: 17px; }
 
-/* ---------- 詳細 ---------- */
-.detail-back {
-  background: none;
-  border: none;
-  color: var(--green);
-  font-size: 15px;
-  font-weight: 700;
-  padding: 4px 0 12px;
-  cursor: pointer;
-}
-.detail h2 { margin: 0 0 4px; font-size: 21px; }
-.detail .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 480px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; }
 
-.info-block {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 14px;
-  margin-bottom: 12px;
-}
-.info-block h3 {
-  margin: 0 0 10px;
-  font-size: 14px;
-  color: var(--green-dark);
-  border-left: 4px solid var(--green);
-  padding-left: 8px;
-}
-.kv { display: flex; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
-.kv:last-child { border-bottom: none; }
-.kv .k { width: 92px; flex-shrink: 0; color: var(--muted); }
-.kv .v { font-weight: 600; }
-.feature-text { white-space: pre-wrap; font-size: 14px; }
-
-.btn-row { display: flex; gap: 8px; margin-top: 6px; }
-.btn {
-  flex: 1;
-  text-align: center;
-  text-decoration: none;
-  padding: 11px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 700;
-  border: none;
-  cursor: pointer;
-}
-.btn-primary { background: var(--green); color: #fff; }
-.btn-outline { background: #fff; color: var(--green); border: 1.5px solid var(--green); }
-
-.exam-row {
-  display: flex; justify-content: space-between;
-  padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 14px;
-}
-.exam-row:last-child { border-bottom: none; }
-.exam-row .d { font-weight: 700; }
-
-/* ---------- カレンダー ---------- */
-.month-head {
-  font-size: 15px; font-weight: 800; color: var(--green-dark);
-  margin: 16px 2px 8px; padding-bottom: 4px; border-bottom: 2px solid var(--green-light);
-}
-.ev {
-  display: flex; align-items: center; gap: 12px;
-  background: var(--card); border: 1px solid var(--line);
-  border-radius: 12px; box-shadow: var(--shadow);
-  padding: 10px 12px; margin-bottom: 8px;
-}
-.ev.past { opacity: 0.5; }
-.ev-date {
-  text-align: center; min-width: 46px;
-  background: var(--green-light); border-radius: 8px; padding: 4px 0;
-}
-.ev-date .dd { font-size: 18px; font-weight: 800; color: var(--green-dark); line-height: 1; }
-.ev-date .wd { font-size: 10px; color: var(--muted); }
+/* 予定 */
+.ev { display: flex; gap: 12px; padding: 14px; margin-bottom: 12px; }
+.panel .ev { box-shadow: none; border: 1px solid var(--line); }
+.ev-date { flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; background: var(--navy); color: #fff; border-radius: 12px; padding: 6px 0; height: fit-content; }
+.ev-m { font-size: 11px; opacity: .85; }
+.ev-d { font-size: 22px; font-weight: 800; line-height: 1.1; }
+.ev-w { font-size: 11px; opacity: .85; }
 .ev-body { flex: 1; min-width: 0; }
-.ev-body .t { font-weight: 700; font-size: 14px; }
-.ev-body .s { font-size: 12px; color: var(--muted); }
-.ev-type {
-  font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
-  white-space: nowrap;
-}
-.ev-type.説明会 { background:#e3edf7; color:#2c6cb0; }
-.ev-type.文化祭 { background:#fdeede; color:#c47619; }
-.ev-type.出願   { background:#fbe7e6; color:#c0392b; }
-.ev-type.受験   { background:#efe3f7; color:#7d3cb0; }
-.ev-type.合格発表{ background:#e8f1e6; color:#4a8a3f; }
-.ev-type.その他 { background:#eceff0; color:#5a6a72; }
+.ev-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.soon { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--accent); }
+.ev-title { font-weight: 700; margin-top: 4px; }
+.ev-when { font-size: 13px; color: var(--muted); }
+.ev-note { font-size: 13px; margin-top: 4px; }
+.ev-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
-/* ---------- 設定 ---------- */
-.field { margin-bottom: 14px; }
-.field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
-.field input {
-  width: 100%; padding: 11px; border: 1px solid var(--line);
-  border-radius: 10px; font-size: 15px;
+.btn {
+  display: inline-block; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px;
+  background: var(--accent); color: #fff; padding: 10px 16px; border-radius: 12px;
 }
-.hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-.save-ok { color: var(--green); font-size: 13px; font-weight: 700; margin-top: 8px; min-height: 18px; }
+.btn.sm { font-size: 13px; padding: 7px 12px; border-radius: 10px; }
+.btn.ghost { background: #eef3fd; color: var(--accent); }
+.btn.wide { width: 100%; margin-top: 6px; }
 
-.empty { text-align: center; color: var(--muted); padding: 40px 10px; font-size: 14px; }
+.field { display: block; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.field input { display: block; width: 100%; margin-top: 4px; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 
-/* ---------- 学校追加 ---------- */
-.add-btn {
-  flex: 0 0 auto;
-  padding: 9px 14px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.badge.custom { background: #fdeede; color: #c47619; margin-left: 4px; }
-.req { color: var(--danger); font-size: 11px; font-weight: 700; }
-.field textarea {
-  width: 100%; padding: 11px; border: 1px solid var(--line);
-  border-radius: 10px; font-size: 15px; font-family: inherit; resize: vertical;
-}
-.btn-delete {
-  width: 100%; margin-top: 14px; padding: 11px;
-  background: #fff; color: var(--danger);
-  border: 1.5px solid var(--danger); border-radius: 10px;
-  font-size: 14px; font-weight: 700; cursor: pointer;
-}
-
-/* ---------- タブバー ---------- */
+/* 下のタブ */
 .tabbar {
-  position: fixed; bottom: 0; left: 0; right: 0;
-  display: flex; background: #fff;
-  border-top: 1px solid var(--line);
-  box-shadow: 0 -2px 8px rgba(0,0,0,0.05);
-  padding-bottom: env(safe-area-inset-bottom, 0);
-  z-index: 20;
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 10;
+  display: flex; background: rgba(255,255,255,.96); backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
-.tab {
-  flex: 1; background: none; border: none; cursor: pointer;
-  padding: 8px 0 10px; font-size: 11px; color: var(--muted);
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-}
-.tab .ic { font-size: 20px; }
-.tab.active { color: var(--green); font-weight: 700; }
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 8px 0 10px; font-size: 11px; color: var(--muted); font-weight: 600; }
+.tab .ic { font-size: 20px; line-height: 1.3; }
+.tab.active { color: var(--accent); }
